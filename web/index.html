@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>IMNID Aggregated Data Generator</title>
+<style>
+  :root {
+    --bg: #f4f7f9;
+    --card: #ffffff;
+    --border: #e2e8f0;
+    --text: #0f172a;
+    --muted: #64748b;
+    --primary: #0f4c5c;
+    --primary-hover: #0b3a47;
+    --imputed-bg: #fef3c7;
+    --imputed-border: #f59e0b;
+    --imputed-text: #92400e;
+    --emr-bg: #e0f2fe;
+    --emr-text: #0369a1;
+    --dhis-bg: #f1f5f9;
+    --dhis-text: #475569;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+  }
+  header {
+    background: var(--primary);
+    color: #fff;
+    padding: 18px 28px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  header h1 { margin: 0; font-size: 1.18rem; font-weight: 700; }
+  header p { margin: 2px 0 0; font-size: 0.82rem; color: #cbd5e1; }
+  .pill {
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 5px 11px;
+    border-radius: 999px;
+    background: rgba(255,255,255,0.16);
+    color: #fff;
+  }
+  .pill.running { background: #0ea5e9; }
+  .pill.ok { background: rgba(34,197,94,0.28); color: #dcfce7; }
+
+  main {
+    max-width: 1380px;
+    margin: 22px auto;
+    padding: 0 20px 44px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px 22px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+  }
+  .card h2 { margin: 0 0 12px; font-size: 1.02rem; color: var(--primary); }
+
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: flex-end;
+  }
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .field label {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: #334155;
+  }
+  input[type="text"], input[type="password"], select, input[type="file"] {
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    font-size: 0.86rem;
+    background: #fff;
+  }
+  .btn {
+    padding: 9px 18px;
+    border: none;
+    border-radius: 8px;
+    font-size: 0.86rem;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .btn-primary { background: var(--primary); color: #fff; }
+  .btn-primary:hover { background: var(--primary-hover); }
+  .btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
+  .btn-secondary { background: #f8fafc; color: var(--text); border: 1px solid var(--border); }
+  .btn-secondary:hover { background: #e2e8f0; }
+
+  .dl-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 14px;
+  }
+  .dl-box {
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 15px 18px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    background: #f8fafc;
+  }
+  .dl-box .title { font-weight: 700; font-size: 0.92rem; }
+  .dl-box .meta { font-size: 0.78rem; color: var(--muted); margin-top: 3px; }
+
+  .log-box {
+    margin-top: 14px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: Consolas, monospace;
+    font-size: 0.78rem;
+    padding: 12px 14px;
+    border-radius: 8px;
+    max-height: 170px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    display: none;
+  }
+  .err {
+    margin-top: 10px;
+    padding: 8px 12px;
+    border-radius: 7px;
+    background: #fee2e2;
+    color: #991b1b;
+    font-size: 0.82rem;
+    display: none;
+  }
+
+  .preview-bar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .seg {
+    display: inline-flex;
+    background: #f1f5f9;
+    border-radius: 8px;
+    padding: 3px;
+  }
+  .seg button {
+    border: none;
+    background: transparent;
+    padding: 6px 14px;
+    border-radius: 6px;
+    font-size: 0.83rem;
+    font-weight: 600;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .seg button.active { background: var(--primary); color: #fff; }
+  .legend {
+    display: inline-flex;
+    align-items: center;
+    gap: 14px;
+    font-size: 0.8rem;
+    color: var(--muted);
+  }
+  .swatch {
+    width: 14px;
+    height: 14px;
+    border-radius: 3px;
+    display: inline-block;
+    vertical-align: -2px;
+    margin-right: 4px;
+  }
+  .swatch-imp { background: var(--imputed-bg); border: 1.5px solid var(--imputed-border); }
+
+  .table-wrap {
+    overflow: auto;
+    max-height: 56vh;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+  table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 0.81rem; }
+  thead th {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    background: var(--primary);
+    color: #fff;
+    padding: 8px 10px;
+    text-align: left;
+    white-space: nowrap;
+  }
+  thead th.num { text-align: right; }
+  tbody td {
+    padding: 6px 10px;
+    border-bottom: 1px solid var(--border);
+    border-right: 1px solid #f1f5f9;
+    white-space: nowrap;
+  }
+  tbody td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .col1 { position: sticky; left: 0; z-index: 2; background: #fff; min-width: 120px; }
+  .col2 { position: sticky; left: 120px; z-index: 2; background: #fff; min-width: 235px; border-right: 2px solid #cbd5e1 !important; }
+  thead th.col1, thead th.col2 { z-index: 5; background: var(--primary); }
+
+  td.imputed {
+    background: var(--imputed-bg) !important;
+    color: var(--imputed-text);
+    font-weight: 700;
+    box-shadow: inset 0 0 0 1px #fcd34d;
+    cursor: help;
+  }
+  .badge { padding: 2px 8px; border-radius: 999px; font-size: 0.73rem; font-weight: 700; }
+  .badge-emr { background: var(--emr-bg); color: var(--emr-text); }
+  .badge-dhis { background: var(--dhis-bg); color: var(--dhis-text); }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>IMNID Aggregated Maternal &amp; Newborn Generator</h1>
+    <p>Generates <code>aggregated_admission_mothers.xlsx</code> &amp; <code>aggregated_admission_newborn.xlsx</code> with region, facility mapping, EMR/DHIS source, and highlighted averaged values</p>
+  </div>
+  <span class="pill" id="status-pill">Ready</span>
+</header>
+
+<main>
+  <!-- 1. Generate Card -->
+  <section class="card">
+    <h2>1. Generate Finalized Excel Files</h2>
+    <div class="controls">
+      <div class="field">
+        <label for="start-period">Start Period (EC)</label>
+        <input type="text" id="start-period" value="201707" style="width:120px;" />
+      </div>
+      <div class="field">
+        <label for="end-period">End Period (EC)</label>
+        <input type="text" id="end-period" placeholder="Current EC" style="width:120px;" />
+      </div>
+      <div class="field">
+        <label for="round-dec">Averaged Value Format</label>
+        <select id="round-dec">
+          <option value="2" selected>2 decimals (e.g. 94.05)</option>
+          <option value="0">Whole numbers (e.g. 94)</option>
+        </select>
+      </div>
+      <label style="font-size:0.82rem;display:flex;align-items:center;gap:5px;padding-bottom:9px;cursor:pointer;">
+        <input type="checkbox" id="refresh-ou" /> Refresh org units
+      </label>
+      <button class="btn btn-primary" id="btn-gen" onclick="runLive()">
+        Fetch &amp; Generate Both Files
+      </button>
+    </div>
+
+    <details style="margin-top:12px;">
+      <summary style="cursor:pointer;font-size:0.81rem;color:var(--muted);font-weight:600;">Optional: DHIS2 credentials override or offline file upload</summary>
+      <div class="controls" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">
+        <div class="field">
+          <label for="dhis-user">DHIS2 Username (uses .env if blank)</label>
+          <input type="text" id="dhis-user" autocomplete="off" />
+        </div>
+        <div class="field">
+          <label for="dhis-pass">DHIS2 Password (uses .env if blank)</label>
+          <input type="password" id="dhis-pass" autocomplete="off" />
+        </div>
+      </div>
+      <div class="controls" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">
+        <div class="field">
+          <label for="off-mat">Offline Maternal Excel/CSV</label>
+          <input type="file" id="off-mat" accept=".xlsx,.xls,.csv" />
+        </div>
+        <div class="field">
+          <label for="off-nb">Offline Newborn Excel/CSV</label>
+          <input type="file" id="off-nb" accept=".xlsx,.xls,.csv" />
+        </div>
+        <button class="btn btn-secondary" id="btn-off" onclick="runOffline()">Process Uploaded File(s)</button>
+      </div>
+    </details>
+
+    <div class="err" id="err-box"></div>
+    <div class="log-box" id="log-box"></div>
+  </section>
+
+  <!-- 2. Downloads -->
+  <section class="card">
+    <h2>2. Download Finalized Files</h2>
+    <div class="dl-grid">
+      <div class="dl-box">
+        <div>
+          <div class="title">aggregated_admission_mothers.xlsx</div>
+          <div class="meta" id="meta-maternal">Not generated yet</div>
+        </div>
+        <a class="btn btn-primary" id="dl-maternal" href="/api/download/maternal" style="display:none;">Download</a>
+      </div>
+      <div class="dl-box">
+        <div>
+          <div class="title">aggregated_admission_newborn.xlsx</div>
+          <div class="meta" id="meta-newborn">Not generated yet</div>
+        </div>
+        <a class="btn btn-primary" id="dl-newborn" href="/api/download/newborn" style="display:none;">Download</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. Preview -->
+  <section class="card">
+    <div class="preview-bar">
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+        <div class="seg">
+          <button id="seg-maternal" class="active" onclick="showPreview('maternal')">Mothers</button>
+          <button id="seg-newborn" onclick="showPreview('newborn')">Newborn</button>
+        </div>
+        <input type="text" id="search-fac" placeholder="Filter facility or region..." oninput="renderTable()" style="width:210px;" />
+      </div>
+      <div class="legend">
+        <span><span class="swatch swatch-imp"></span><strong>Highlighted</strong> = empty cell populated with prior-months average <em>(hover for formula)</em></span>
+        <span><strong>0</strong> = reported zero</span>
+      </div>
+    </div>
+    <div class="table-wrap" id="table-wrap">
+      <div style="padding:36px;text-align:center;color:var(--muted);">No file generated yet.</div>
+    </div>
+  </section>
+</main>
+
+<script>
+let activeDs = "maternal";
+let previewCache = {};
+let pollTimer = null;
+let lastStatus = "idle";
+
+function esc(v) {
+  return v == null ? "" : String(v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+}
+
+function showErr(msg) {
+  const el = document.getElementById("err-box");
+  el.textContent = msg || "";
+  el.style.display = msg ? "block" : "none";
+}
+
+async function refreshAll() {
+  const res = await fetch("/api/status");
+  const st = await res.json();
+  const endEl = document.getElementById("end-period");
+  if (!endEl.value) endEl.value = st.current_ethiopian_period;
+  updateJobUI(st.job);
+  if (st.job.status === "running") startPolling();
+  await Promise.all([loadPreview("maternal"), loadPreview("newborn")]);
+  renderTable();
+}
+
+async function loadPreview(ds) {
+  const res = await fetch(`/api/preview/${ds}`);
+  const data = await res.json();
+  previewCache[ds] = data;
+
+  const meta = document.getElementById(`meta-${ds}`);
+  const btn = document.getElementById(`dl-${ds}`);
+  if (data.available) {
+    meta.textContent = `${data.facility_count} facilities · ${data.period_cols.length} months · ${data.imputed_count} highlighted averaged cells`;
+    btn.style.display = "inline-flex";
+  } else {
+    meta.textContent = "Not generated yet";
+    btn.style.display = "none";
+  }
+}
+
+function showPreview(ds) {
+  activeDs = ds;
+  document.getElementById("seg-maternal").classList.toggle("active", ds === "maternal");
+  document.getElementById("seg-newborn").classList.toggle("active", ds === "newborn");
+  renderTable();
+}
+
+function renderTable() {
+  const wrap = document.getElementById("table-wrap");
+  const data = previewCache[activeDs];
+  if (!data || !data.available) {
+    wrap.innerHTML = `<div style="padding:36px;text-align:center;color:var(--muted);">No finalized ${esc(activeDs)} file yet. Click <strong>Fetch &amp; Generate Both Files</strong> above.</div>`;
+    return;
+  }
+
+  const q = document.getElementById("search-fac").value.trim().toLowerCase();
+  const rows = data.rows.filter(r => {
+    if (!q) return true;
+    return `${r.region_name || ""} ${r.org_unit_name || ""}`.toLowerCase().includes(q);
+  });
+
+  const pset = new Set(data.period_cols);
+  const impMap = data.imputed_cells || {};
+
+  let html = "<table><thead><tr>";
+  data.columns.forEach((c, i) => {
+    const cls = [i === 0 ? "col1" : "", i === 1 ? "col2" : "", pset.has(c) ? "num" : ""].filter(Boolean).join(" ");
+    html += `<th class="${cls}">${esc(c)}</th>`;
+  });
+  html += "</tr></thead><tbody>";
+
+  for (const r of rows) {
+    const fac = String(r.org_unit_name || "");
+    html += "<tr>";
+    data.columns.forEach((c, i) => {
+      const val = r[c];
+      if (c === "source") {
+        html += `<td><span class="badge ${val === "EMR" ? "badge-emr" : "badge-dhis"}">${esc(val)}</span></td>`;
+      } else if (pset.has(c)) {
+        const imp = impMap[`${fac}||${c}`];
+        if (imp) {
+          const tip = `Empty in DHIS2 — averaged from ${imp.prior_months} prior months: ${imp.prior_sum} / ${imp.prior_months} = ${imp.value}`;
+          html += `<td class="num imputed" title="${esc(tip)}">${esc(val)}</td>`;
+        } else {
+          html += `<td class="num">${val == null ? "" : esc(val)}</td>`;
+        }
+      } else {
+        const cls = i === 0 ? "col1" : (i === 1 ? "col2" : "");
+        html += `<td class="${cls}">${i === 1 ? `<strong>${esc(val)}</strong>` : esc(val)}</td>`;
+      }
+    });
+    html += "</tr>";
+  }
+  html += "</tbody></table>";
+  wrap.innerHTML = html;
+}
+
+function updateJobUI(j) {
+  const pill = document.getElementById("status-pill");
+  const logBox = document.getElementById("log-box");
+  const running = j.status === "running";
+  document.getElementById("btn-gen").disabled = running;
+  document.getElementById("btn-off").disabled = running;
+
+  if (running) {
+    pill.textContent = `Generating (${j.elapsed_seconds ?? 0}s)...`;
+    pill.className = "pill running";
+  } else if (j.status === "completed") {
+    pill.textContent = `Done (${j.elapsed_seconds ?? 0}s)`;
+    pill.className = "pill ok";
+  } else if (j.status === "failed") {
+    pill.textContent = "Failed";
+    pill.className = "pill";
+  } else {
+    pill.textContent = "Ready";
+    pill.className = "pill";
+  }
+
+  if (j.logs && j.logs.length > 0) {
+    logBox.style.display = "block";
+    logBox.textContent = j.logs.join("\n");
+    logBox.scrollTop = logBox.scrollHeight;
+  }
+
+  if (lastStatus === "running" && j.status === "completed") {
+    refreshAll();
+  }
+  lastStatus = j.status;
+}
+
+function startPolling() {
+  if (pollTimer) return;
+  pollTimer = setInterval(async () => {
+    const res = await fetch("/api/job");
+    const j = await res.json();
+    updateJobUI(j);
+    if (j.status !== "running") {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
+  }, 1000);
+}
+
+async function runLive() {
+  showErr("");
+  const res = await fetch("/api/generate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      start_period: document.getElementById("start-period").value.trim() || "201707",
+      end_period: document.getElementById("end-period").value.trim() || null,
+      round_decimals: parseInt(document.getElementById("round-dec").value, 10),
+      refresh_org_units: document.getElementById("refresh-ou").checked,
+      username: document.getElementById("dhis-user").value.trim() || null,
+      password: document.getElementById("dhis-pass").value || null,
+    }),
+  });
+  const data = await res.json();
+  if (!res.ok) { showErr(data.detail || "Could not start generation."); return; }
+  updateJobUI(data.job);
+  startPolling();
+}
+
+async function runOffline() {
+  showErr("");
+  const m = document.getElementById("off-mat").files[0];
+  const n = document.getElementById("off-nb").files[0];
+  if (!m && !n) { showErr("Choose at least one Excel/CSV file."); return; }
+  const fd = new FormData();
+  if (m) fd.append("maternal_file", m);
+  if (n) fd.append("newborn_file", n);
+  fd.append("round_decimals", document.getElementById("round-dec").value);
+  const res = await fetch("/api/generate-offline", { method: "POST", body: fd });
+  const data = await res.json();
+  if (!res.ok) { showErr(data.detail || "Could not process file."); return; }
+  updateJobUI(data.job);
+  startPolling();
+}
+
+refreshAll();
+</script>
+</body>
+</html>
