@@ -110,11 +110,56 @@ class DHIS2Client:
         print(f"[OK] Authenticated to {self.base_url} as: {self.user_name}")
         return self.user_name
 
+    def _get_with_retry(
+        self,
+        url: str,
+        params=None,
+        max_retries: int = 4,
+        backoff_base: float = 1.5,
+    ) -> requests.Response:
+        """GET with automatic retry + fresh TLS connection on transient SSL/network errors."""
+        last_exc: Optional[Exception] = None
+        for attempt in range(1, max_retries + 1):
+            try:
+                resp = self.session.get(url, params=params, timeout=self.timeout)
+                if resp.status_code in (502, 503, 504) and attempt < max_retries:
+                    wait = backoff_base * attempt
+                    print(
+                        f"  [retry {attempt}/{max_retries}] HTTP {resp.status_code}; retrying in {wait:.1f}s..."
+                    )
+                    time.sleep(wait)
+                    continue
+                resp.raise_for_status()
+                return resp
+            except (
+                requests.exceptions.SSLError,
+                requests.exceptions.ConnectionError,
+                requests.exceptions.Timeout,
+                requests.exceptions.ChunkedEncodingError,
+            ) as exc:
+                last_exc = exc
+                # Drop potentially corrupted keep-alive TLS sockets before retrying
+                for adapter in self.session.adapters.values():
+                    pool = getattr(adapter, "poolmanager", None)
+                    if pool is not None:
+                        pool.clear()
+                if attempt < max_retries:
+                    wait = backoff_base * attempt
+                    print(
+                        f"  [retry {attempt}/{max_retries}] Transient network/SSL error ({type(exc).__name__}); "
+                        f"opening fresh connection in {wait:.1f}s..."
+                    )
+                    time.sleep(wait)
+                else:
+                    raise
+        assert last_exc is not None
+        raise last_exc
+
     def fetch_all_org_units(
         self,
         cache_path: Optional[Path] = ORG_UNITS_CACHE_FILE,
         use_cache: bool = True,
-        page_size: int = 1000,
+        page_size: int = 500,
     ) -> pd.DataFrame:
         """Fetch all organisation units across all levels, deriving Level-2 Region names.
 
@@ -136,7 +181,7 @@ class DHIS2Client:
         page = 1
 
         while True:
-            resp = self.session.get(
+            resp = self._get_with_retry(
                 f"{self.base_url}/api/organisationUnits.json",
                 params={
                     "fields": "id,displayName,level,path,parent[id,displayName]",
@@ -145,9 +190,7 @@ class DHIS2Client:
                     "pageSize": page_size,
                     "order": "level:asc",
                 },
-                timeout=self.timeout,
             )
-            resp.raise_for_status()
             payload = resp.json()
             org_units = payload.get("organisationUnits", [])
             if not org_units:
@@ -238,8 +281,7 @@ class DHIS2Client:
             query_string = "&".join(f"{k}={v}" for k, v in params)
             url = f"{analytics_url}?{query_string}"
 
-            resp = self.session.get(url, timeout=self.timeout)
-            resp.raise_for_status()
+            resp = self._get_with_retry(url)
 
             content_type = resp.headers.get("Content-Type", "")
             if "text/html" in content_type.lower():

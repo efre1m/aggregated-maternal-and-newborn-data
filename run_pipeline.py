@@ -389,7 +389,22 @@ def main() -> int:
     df_org_units: Optional[pd.DataFrame] = None
     smart_audit = pd.DataFrame()
 
-    # 2. Obtain DHIS2 org units (either from local file, cache, or live DHIS2)
+    # 2. Obtain DHIS2 org units ONLY when actually needed (unmapped facilities,
+    #    --refresh-org-units, --smart-map-only, or --fetch-all-org-units).
+    #    When all 124 facilities already have verified OrgUnit IDs in master JSON,
+    #    we skip downloading all 42,000+ org units and jump straight to analytics!
+    missing_uid_count = (
+        df_master["OrgUnit ID"].isna()
+        | (df_master["OrgUnit ID"].astype(str).str.strip() == "")
+    ).sum()
+    needs_org_unit_catalog = (
+        args.org_units_file is not None
+        or args.smart_map_only
+        or args.refresh_org_units
+        or args.fetch_all_org_units
+        or missing_uid_count > 0
+    )
+
     if args.org_units_file is not None:
         print(f"[org-units] Loading org units from local file: {args.org_units_file}")
         df_org_units = _load_org_units_from_file(args.org_units_file)
@@ -407,11 +422,18 @@ def main() -> int:
             password=password,
         )
         client.login()
-        df_org_units = client.fetch_all_org_units(
-            cache_path=ORG_UNITS_CACHE_FILE,
-            use_cache=not args.refresh_org_units,
-        )
-    elif ORG_UNITS_CACHE_FILE.exists():
+
+        if needs_org_unit_catalog:
+            df_org_units = client.fetch_all_org_units(
+                cache_path=ORG_UNITS_CACHE_FILE,
+                use_cache=not args.refresh_org_units,
+            )
+        else:
+            print(
+                f"[fast-path] All {len(df_master)} facilities already have verified OrgUnit IDs — "
+                "skipping full 42k org-unit download!"
+            )
+    elif ORG_UNITS_CACHE_FILE.exists() and needs_org_unit_catalog:
         print(f"[org-units] Using cached org units from {ORG_UNITS_CACHE_FILE}")
         df_org_units = pd.read_excel(ORG_UNITS_CACHE_FILE)
 
@@ -487,10 +509,25 @@ def main() -> int:
                 include_empty_facilities=args.include_empty_facilities,
             )
     else:
-        assert client is not None and df_org_units is not None
-        ou_lookup = build_org_unit_lookup(df_org_units)
+        assert client is not None
+        if df_org_units is not None and not df_org_units.empty:
+            ou_lookup = build_org_unit_lookup(df_org_units)
+        else:
+            # Build fast lookup directly from master mapping JSON (zero extra API calls!)
+            ou_lookup = {}
+            for _, mrow in df_master.iterrows():
+                uid = str(mrow.get("OrgUnit ID", "")).strip()
+                if uid:
+                    ou_lookup[uid] = {
+                        "OrgUnit Name": str(mrow.get("MOH Facility Name", "")).strip(),
+                        "Level": mrow.get("OrgUnit Level"),
+                        "DHIS2 Region": str(mrow.get("Region", "")).strip(),
+                        "DHIS2 Zone": "",
+                        "Parent Name": "",
+                    }
 
         if args.fetch_all_org_units:
+            assert df_org_units is not None
             target_uids = df_org_units["OrgUnit ID"].dropna().astype(str).tolist()
         else:
             target_uids = [
